@@ -1,10 +1,9 @@
 SET(PROJECT_NAME vikit_common)
 PROJECT(${PROJECT_NAME})
 CMAKE_MINIMUM_REQUIRED (VERSION 3.0)
-SET(CMAKE_BUILD_TYPE Release) # Release, RelWithDebInfo
+SET(CMAKE_BUILD_TYPE Release)
 SET(CMAKE_VERBOSE_MAKEFILE OFF)
 SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/CMakeModules/")
-SET(USE_ROS False) # Set False if you want to build this package without Catkin
 
 # Set build flags. Set IS_ARM on odroid board as environment variable
 SET(CMAKE_CXX_FLAGS "-Wall -D_LINUX -D_REENTRANT -march=native -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unknown-pragmas")
@@ -27,7 +26,16 @@ ELSE()
 ENDIF()
 SET(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS} -O3 -fsee -fomit-frame-pointer -fno-signed-zeros -fno-math-errno -funroll-loops")
 
-# Add plain cmake packages 
+# Pin the system fmt BEFORE any find_package(): Sophus's config loads fmt
+# itself, and a conda environment on PATH ships a newer fmt whose imported
+# `fmt::fmt` target would then win and embed an unresolvable libfmt.so.12
+# dependency. Once the target exists, a later SET(fmt_DIR) cannot fix it.
+IF(EXISTS "/usr/lib/x86_64-linux-gnu/cmake/fmt")
+  SET(fmt_DIR "/usr/lib/x86_64-linux-gnu/cmake/fmt" CACHE PATH
+      "Use the system fmt instead of a conda environment's copy" FORCE)
+ENDIF()
+
+# Add plain cmake packages
 FIND_PACKAGE(OpenCV REQUIRED)
 FIND_PACKAGE(Eigen REQUIRED)
 FIND_PACKAGE(Sophus REQUIRED)
@@ -45,19 +53,8 @@ INCLUDE_DIRECTORIES(
   fmt
 )
 
-IF(USE_ROS)
-  FIND_PACKAGE(catkin REQUIRED COMPONENTS roscpp cmake_modules)
-  LIST(APPEND INCLUDE_DIRECTORIES ${catkin_INCLUDE_DIRS})
-  catkin_package(
-    DEPENDS Eigen OpenCV Sophus
-    CATKIN_DEPENDS roscpp
-    INCLUDE_DIRS include
-    LIBRARIES ${PROJECT_NAME}
-  )
-ELSE()
-  SET(EXECUTABLE_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/bin)
-  SET(LIBRARY_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/lib)
-ENDIF()
+SET(EXECUTABLE_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/bin)
+SET(LIBRARY_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/lib)
 
 # Set Sourcefiles
 LIST(APPEND SOURCEFILES src/atan_camera.cpp
@@ -80,10 +77,6 @@ TARGET_LINK_LIBRARIES(${PROJECT_NAME}
   Sophus::Sophus
   fmt::fmt)
 
-IF(USE_ROS)
-  TARGET_LINK_LIBRARIES(${PROJECT_NAME} ${catkin_LIBRARIES})
-ENDIF()
-
 # Find CURL (needed because OpenCV's gdal/netcdf indirect deps require it)
 FIND_PACKAGE(CURL REQUIRED)
 
@@ -97,20 +90,16 @@ TARGET_LINK_LIBRARIES(test_vk_common_triangulation ${PROJECT_NAME} ${OpenCV_LIBS
 ADD_EXECUTABLE(test_vk_common_patch_score test/test_patch_score.cpp)
 TARGET_LINK_LIBRARIES(test_vk_common_patch_score ${PROJECT_NAME} ${OpenCV_LIBS} ${CURL_LIBRARIES})
 
-
 ################################################################################
-# Create the vikit_commonConfig.cmake file for other cmake projects.
-IF(NOT USE_ROS)
-  # In CMake 3.6 and later, reading the LOCATION property from a target is no longer allowed.
-  # GET_TARGET_PROPERTY( FULL_LIBRARY_NAME ${PROJECT_NAME} LOCATION )
-  set(VIKIT_COMMON_LOCATION $<TARGET_FILE:vikit_common>)
-  SET(vikit_common_LIBRARIES ${FULL_LIBRARY_NAME} )
-  SET(vikit_common_LIBRARY_DIR ${PROJECT_BINARY_DIR} )
-  SET(vikit_common_INCLUDE_DIR "${PROJECT_SOURCE_DIR}/include")
-  CONFIGURE_FILE( ${CMAKE_CURRENT_SOURCE_DIR}/vikit_commonConfig.cmake.in
-      ${CMAKE_CURRENT_BINARY_DIR}/vikit_commonConfig.cmake @ONLY IMMEDIATE )
-  export( PACKAGE vikit_common )
+SET(vikit_common_LIBRARIES "${CMAKE_INSTALL_PREFIX}/lib/lib${PROJECT_NAME}.so")
+SET(vikit_common_LIBRARY "${vikit_common_LIBRARIES}")
+SET(vikit_common_LIBRARY_DIR "${CMAKE_INSTALL_PREFIX}/lib")
+SET(vikit_common_LIBRARY_DIRS "${CMAKE_INSTALL_PREFIX}/lib")
+SET(vikit_common_INCLUDE_DIR "${CMAKE_INSTALL_PREFIX}/include")
+CONFIGURE_FILE( ${CMAKE_CURRENT_SOURCE_DIR}/vikit_commonConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/vikit_commonConfig.cmake @ONLY IMMEDIATE )
+EXPORT( PACKAGE vikit_common )
 
-  INSTALL(DIRECTORY include/vikit DESTINATION ${CMAKE_INSTALL_PREFIX}/include FILES_MATCHING PATTERN "*.h" )
-  INSTALL(TARGETS ${PROJECT_NAME} DESTINATION ${CMAKE_INSTALL_PREFIX}/lib )
-ENDIF()
+INSTALL(DIRECTORY include/vikit DESTINATION ${CMAKE_INSTALL_PREFIX}/include FILES_MATCHING PATTERN "*.h" )
+INSTALL(TARGETS ${PROJECT_NAME} DESTINATION ${CMAKE_INSTALL_PREFIX}/lib )
+INSTALL(FILES ${CMAKE_CURRENT_BINARY_DIR}/vikit_commonConfig.cmake DESTINATION ${CMAKE_INSTALL_PREFIX}/cmake)

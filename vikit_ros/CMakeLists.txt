@@ -78,7 +78,7 @@ add_library(${PROJECT_NAME} SHARED ${SOURCEFILES})
 target_include_directories(${PROJECT_NAME} PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
-  ${CMAKE_CURRENT_SOURCE_DIR}  # Add this line to include the project root directory
+  ${CMAKE_CURRENT_SOURCE_DIR}
   ${Sophus_INCLUDE_DIRS}
   ${OpenCV_INCLUDE_DIRS}
 )
@@ -109,7 +109,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
   PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
-# Ensure the include directory is correctly set for downstream packages
 ament_export_include_directories(include)
+ament_export_libraries(${PROJECT_NAME})
 
 ament_package()
